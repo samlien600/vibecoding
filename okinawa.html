@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>沖繩 5 天 4 夜自駕遊行程</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <!-- Leaflet Routing Machine CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Poppins:wght@600&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc; /* Slate-50 */
+            color: #334155; /* Slate-700 */
+        }
+        
+        /* Map container height adjustment */
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 0;
+            background: #eef2f3; /* Light aesthetic map bg placeholder */
+        }
+        
+        /* Custom Marker Styles */
+        .custom-div-icon {
+            background: transparent;
+            border: none;
+        }
+        
+        /* --- 1. Itinerary Marker (The numbered circle) --- */
+        .itinerary-marker {
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-family: 'Poppins', sans-serif;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        .itinerary-marker:hover {
+            transform: scale(1.2);
+            z-index: 999 !important;
+        }
+
+        /* --- 2. Recommended Spot Marker (Categorized Pins) --- */
+        .rec-marker-wrapper {
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        .rec-marker-wrapper:hover {
+            transform: translateY(-5px) scale(1.1);
+            z-index: 1000 !important;
+        }
+        .rec-pin {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px 8px 8px 0; /* Teardrop/Chat bubble shape */
+            transform: rotate(-45deg);
+            border: 2px solid white;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .rec-icon {
+            transform: rotate(45deg); /* Correct icon rotation */
+            font-size: 16px;
+        }
+
+        /* --- Timeline Line CSS --- */
+        .timeline-line {
+            position: absolute;
+            left: 24px; /* Aligned with center of badge (w-12) */
+            top: 40px;
+            bottom: -20px;
+            width: 2px;
+            background-color: #e2e8f0;
+            z-index: 0;
+        }
+        .timeline-card:last-child .timeline-line {
+            display: none;
+        }
+
+        /* Hide default routing box */
+        .leaflet-routing-container {
+            display: none !important;
+        }
+
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent; 
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 3px;
+        }
+
+        /* Popup Styling */
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+            padding: 0;
+            overflow: hidden;
+        }
+        .leaflet-popup-content {
+            margin: 0;
+            width: 240px !important;
+        }
+        .leaflet-container a.leaflet-popup-close-button {
+            color: #64748b;
+            top: 8px;
+            right: 8px;
+            background: rgba(255,255,255,0.8);
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- Sidebar (UI Panel) -->
+    <div class="w-full md:w-[420px] bg-white shadow-xl z-20 flex flex-col h-[50vh] md:h-full border-r border-slate-200">
+        
+        <!-- Header -->
+        <div class="px-6 py-5 bg-white border-b border-slate-100 shrink-0">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-800 tracking-tight">沖繩自駕遊</h1>
+                    <p class="text-slate-500 text-xs mt-0.5 font-medium tracking-wide">OKINAWA ROAD TRIP • 5 DAYS</p>
+                </div>
+                <div class="bg-blue-50 text-blue-600 px-3 py-1 rounded-full text-xs font-bold">
+                    全程 🚗
+                </div>
+            </div>
+        </div>
+
+        <!-- Day Selector (Pill Tabs) -->
+        <div class="flex overflow-x-auto px-4 py-3 bg-slate-50/50 border-b border-slate-100 shrink-0 custom-scrollbar space-x-2">
+            <!-- Dynamic Buttons will be injected here or pre-defined -->
+            <button onclick="loadDay(0)" class="day-btn px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 border border-slate-200 bg-white text-slate-600 hover:border-blue-300" data-day="0">Day 1</button>
+            <button onclick="loadDay(1)" class="day-btn px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 border border-slate-200 bg-white text-slate-600 hover:border-blue-300" data-day="1">Day 2</button>
+            <button onclick="loadDay(2)" class="day-btn px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 border border-slate-200 bg-white text-slate-600 hover:border-blue-300" data-day="2">Day 3</button>
+            <button onclick="loadDay(3)" class="day-btn px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 border border-slate-200 bg-white text-slate-600 hover:border-blue-300" data-day="3">Day 4</button>
+            <button onclick="loadDay(4)" class="day-btn px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 border border-slate-200 bg-white text-slate-600 hover:border-blue-300" data-day="4">Day 5</button>
+        </div>
+
+        <!-- Controls: Recommendation Filter -->
+        <div class="px-6 py-3 bg-white border-b border-slate-100 shrink-0">
+            <div class="flex items-center justify-between bg-slate-50 p-2 rounded-xl border border-slate-100">
+                <div class="flex items-center gap-2 pl-2">
+                    <div class="flex -space-x-1">
+                        <span class="w-5 h-5 rounded-full bg-orange-400 border border-white flex items-center justify-center text-[10px]">🍜</span>
+                        <span class="w-5 h-5 rounded-full bg-pink-400 border border-white flex items-center justify-center text-[10px]">🛍️</span>
+                        <span class="w-5 h-5 rounded-full bg-emerald-400 border border-white flex items-center justify-center text-[10px]">📷</span>
+                    </div>
+                    <span class="text-xs font-bold text-slate-600">顯示周邊推薦</span>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" id="toggle-spots" class="sr-only peer" onchange="toggleSpots(this)">
+                    <div class="w-10 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-slate-800"></div>
+                </label>
+            </div>
+        </div>
+
+        <!-- Itinerary List (Timeline) -->
+        <div class="flex-1 overflow-y-auto custom-scrollbar p-0 bg-white relative" id="itinerary-list">
+            <!-- Content injected by JS -->
+            <div class="flex flex-col items-center justify-center h-full text-slate-400 text-sm">
+                載入行程中...
+            </div>
+        </div>
+        
+        <!-- Footer Status -->
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 text-xs text-slate-500 text-center shrink-0 font-medium">
+            <div id="route-info-text">
+                <span class="inline-block w-2 h-2 bg-green-400 rounded-full mr-1"></span>
+                準備就緒，請選擇行程
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Area -->
+    <div class="flex-1 h-[50vh] md:h-full relative z-0">
+        <div id="map"></div>
+        
+        <!-- Floating Loading Card -->
+        <div id="route-loading" class="absolute top-6 right-6 bg-white/90 backdrop-blur shadow-lg border border-slate-100 px-4 py-2 rounded-lg text-xs font-bold text-blue-600 hidden z-[1000] flex items-center gap-2 transform transition-all translate-y-0 opacity-100">
+            <svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            正在規劃最佳路徑...
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Leaflet Routing Machine JS -->
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <script>
+        // --- Configuration: Color Palette & Icons ---
+        // Tropical Modern Palette
+        const DAY_COLORS = [
+            { bg: "#f43f5e", text: "Day 1" }, // Rose (Arrival)
+            { bg: "#0ea5e9", text: "Day 2" }, // Sky Blue (Sea)
+            { bg: "#eab308", text: "Day 3" }, // Yellow (Sun)
+            { bg: "#10b981", text: "Day 4" }, // Emerald (Nature)
+            { bg: "#6366f1", text: "Day 5" }  // Indigo (Departure)
+        ];
+
+        // Category System for Recommendations
+        const CATEGORY_STYLES = {
+            "美食": { color: "#f97316", icon: "🍜", label: "Food" },   // Orange
+            "購物": { color: "#ec4899", icon: "🛍️", label: "Shop" },   // Pink
+            "觀光": { color: "#3b82f6", icon: "📷", label: "Sight" },  // Blue
+            "海灘": { color: "#06b6d4", icon: "🏖️", label: "Beach" },  // Cyan
+            "親子": { color: "#84cc16", icon: "🧸", label: "Kids" },   // Lime
+            "體驗": { color: "#a855f7", icon: "🎨", label: "Exp" }     // Purple
+        };
+
+        // --- Data: Itinerary ---
+        const itineraryData = [
+            {
+                day: "Day 1 / 抵達與瀨長島",
+                color: DAY_COLORS[0].bg, 
+                locations: [
+                    { name: "那霸機場", lat: 26.2048, lng: 127.6458, icon: "✈️", desc: "抵達沖繩，領取行李" },
+                    { name: "Okiblues", lat: 26.2160, lng: 127.6650, icon: "🚗", desc: "辦理租車 / 潛水預約" },
+                    { name: "瀨長島飯店", lat: 26.1764, lng: 127.6426, icon: "🏨", desc: "飯店 Check-in 放行李" },
+                    { name: "瀨長島商店街", lat: 26.1746, lng: 127.6430, icon: "🛍️", desc: "Umikaji Terrace 欣賞夕陽" },
+                    // 修正: 稍微偏移座標 (原始: 26.1764, 127.6426) 避免與地點 3 重疊
+                    { name: "龍神之湯", lat: 26.1762, lng: 127.6428, icon: "♨️", desc: "享受露天溫泉" }
+                ]
+            },
+            {
+                day: "Day 2 / 南部與中部",
+                color: DAY_COLORS[1].bg,
+                locations: [
+                    { name: "瀨長島出發", lat: 26.1764, lng: 127.6426, icon: "☀️", desc: "享用早餐後出發" },
+                    { name: "DMM 水族館", lat: 26.1562, lng: 127.6505, icon: "🐠", desc: "結合影像技術的新型水族館" },
+                    { name: "iias 沖繩豐崎", lat: 26.1570, lng: 127.6485, icon: "🛒", desc: "大型購物中心採買" },
+                    // 修正: Icon 改為通用公園符號
+                    { name: "海軍壕公園", lat: 26.1895, lng: 127.6698, icon: "🏞️", desc: "挑戰超長滾輪溜滑梯" },
+                    { name: "Sunset Beach Hotel", lat: 26.3160, lng: 127.7560, icon: "🏨", desc: "北谷飯店 Check-in" },
+                    { name: "美國村", lat: 26.3166, lng: 127.7577, icon: "🎡", desc: "異國風情街區與晚餐" }
+                ]
+            },
+            {
+                day: "Day 3 / 中部往北部",
+                color: DAY_COLORS[2].bg,
+                locations: [
+                    { name: "美國村早午餐", lat: 26.3166, lng: 127.7577, icon: "🥞", desc: "海邊悠閒早餐時光" },
+                    { name: "沖繩兒童王國", lat: 26.3256, lng: 127.8013, icon: "🦁", desc: "親子互動動物園" },
+                    { name: "Rycom Mall", lat: 26.3148, lng: 127.7957, icon: "🛍️", desc: "沖繩最大永旺夢樂城" },
+                    { name: "名護 Birthday", lat: 26.5915, lng: 127.9773, icon: "👶", desc: "親子用品專賣店" },
+                    { name: "美麗海村公寓", lat: 26.6850, lng: 127.8850, icon: "🏠", desc: "本部町獨棟民宿" }
+                ]
+            },
+            {
+                day: "Day 4 / 北部深度遊",
+                color: DAY_COLORS[3].bg,
+                locations: [
+                    { name: "民宿出發", lat: 26.6850, lng: 127.8850, icon: "🏁", desc: "前往海洋博公園" },
+                    { name: "美麗海水族館", lat: 26.6943, lng: 127.8779, icon: "🦈", desc: "黑潮之海鯨鯊餵食秀" },
+                    { name: "備瀨福木林道", lat: 26.7043, lng: 127.8805, icon: "🚲", desc: "騎單車穿梭綠色隧道" },
+                    { name: "古宇利大橋", lat: 26.6964, lng: 128.0235, icon: "🌉", desc: "絕美跨海兜風路線" },
+                    { name: "古宇利海洋塔", lat: 26.6995, lng: 128.0290, icon: "🗼", desc: "敲響幸福之鐘俯瞰海景" },
+                    { name: "AlaCOOJU", lat: 26.2655, lng: 127.7145, icon: "🏨", desc: "浦添質感飯店 Check-in" },
+                    // 修正: Parco City 座標調整至陸地
+                    { name: "Parco City", lat: 26.2645, lng: 127.6950, icon: "🛍️", desc: "西海岸最大商場" }
+                ]
+            },
+            {
+                day: "Day 5 / 賦歸",
+                color: DAY_COLORS[4].bg,
+                locations: [
+                    { name: "飯店退房", lat: 26.2655, lng: 127.7145, icon: "👋", desc: "整理行李準備回程" },
+                    { name: "還車流程", lat: 26.2160, lng: 127.6650, icon: "🚗", desc: "加油並歸還租車" },
+                    { name: "那霸機場", lat: 26.2048, lng: 127.6458, icon: "✈️", desc: "搭機返回溫暖的家" }
+                ]
+            }
+        ];
+
+        // --- Data: Recommended Spots (Categorized) ---
+        const recommendedSpots = [
+             // --- 南部 ---
+            { name: "暖暮拉麵 (那霸)", lat: 26.2128, lng: 127.6890, category: "美食", desc: "九州拉麵名店" },
+            { name: "傑克牛排館", lat: 26.2117, lng: 127.6739, category: "美食", desc: "美式復古牛排" },
+            { name: "豬肉蛋飯糰", lat: 26.2153, lng: 127.6888, category: "美食", desc: "牧志市場本店" },
+            { name: "泊港魚市場", lat: 26.2267, lng: 127.6806, category: "美食", desc: "新鮮海鮮丼" },
+            { name: "浜邊的茶屋", lat: 26.1223, lng: 127.7911, category: "美食", desc: "看海窗邊雅座" },
+            { name: "波上宮", lat: 26.2206, lng: 127.6711, category: "觀光", desc: "懸崖上的神社" },
+            { name: "首里城公園", lat: 26.2170, lng: 127.7195, category: "觀光", desc: "世界文化遺產" },
+            { name: "玉泉洞", lat: 26.1397, lng: 127.7503, category: "觀光", desc: "鐘乳石洞奇景" },
+            { name: "Gangala 之谷", lat: 26.1424, lng: 127.7493, category: "體驗", desc: "原始森林咖啡" },
+            { name: "國際通", lat: 26.2151, lng: 127.6849, category: "購物", desc: "必逛奇蹟的一哩" },
+            { name: "Ashibinaa Outlet", lat: 26.1593, lng: 127.6574, category: "購物", desc: "精品免稅購物" },
+
+            // --- 中部 ---
+            { name: "A&W 漢堡 (牧港)", lat: 26.2596, lng: 127.7220, category: "美食", desc: "美式復古速食" },
+            { name: "BLUE SEAL (牧港)", lat: 26.2644, lng: 127.7185, category: "美食", desc: "冰淇淋體驗館" },
+            { name: "oHacorte 甜點", lat: 26.2618, lng: 127.7156, category: "美食", desc: "外人住宅街塔派" },
+            { name: "浜屋沖繩麵", lat: 26.3295, lng: 127.7438, category: "美食", desc: "軟骨入口即化" },
+            { name: "燒肉王 (北谷)", lat: 26.3080, lng: 127.7600, category: "美食", desc: "燒肉吃到飽" },
+            { name: "恩納之驛", lat: 26.4352, lng: 127.7936, category: "美食", desc: "必吃芒果冰山" },
+            { name: "BANTA CAFE", lat: 26.4128, lng: 127.7147, category: "美食", desc: "星野集團海景" },
+            { name: "殘波岬燈塔", lat: 26.4411, lng: 127.7137, category: "觀光", desc: "斷崖夕陽絕景" },
+            { name: "萬座毛", lat: 26.5049, lng: 127.8502, category: "觀光", desc: "象鼻岩與草原" },
+            { name: "海中道路", lat: 26.3324, lng: 127.9287, category: "觀光", desc: "海上兜風勝地" },
+            { name: "琉球村", lat: 26.4294, lng: 127.7967, category: "體驗", desc: "傳統工藝體驗" },
+            { name: "Araha Beach", lat: 26.3034, lng: 127.7595, category: "海灘", desc: "海盜船公園沙灘" },
+            { name: "浦添大公園", lat: 26.2498, lng: 127.7207, category: "親子", desc: "超長滾輪溜滑梯" },
+            { name: "中城公園", lat: 26.2925, lng: 127.7940, category: "親子", desc: "巨型彈跳床遊具" },
+            { name: "BIOS 之丘", lat: 26.4195, lng: 127.7976, category: "親子", desc: "亞熱帶遊船水牛" },
+            { name: "青之洞窟", lat: 26.4431, lng: 127.7716, category: "體驗", desc: "夢幻藍光浮潛" },
+
+             // --- 北部 ---
+            { name: "岸本食堂", lat: 26.6613, lng: 127.8942, category: "美食", desc: "百年沖繩麵" },
+            { name: "百年古家 大家", lat: 26.6199, lng: 127.9787, category: "美食", desc: "阿古豬涮涮鍋" },
+            { name: "花人逢", lat: 26.6731, lng: 127.9091, category: "美食", desc: "老宅海景披薩" },
+            { name: "古宇利蝦蝦飯", lat: 26.7018, lng: 128.0224, category: "美食", desc: "超人氣蒜香蝦" },
+            { name: "心形岩", lat: 26.7135, lng: 128.0174, category: "觀光", desc: "戀之島必拍" },
+            { name: "今歸仁城跡", lat: 26.6913, lng: 127.9296, category: "觀光", desc: "世界遺產賞櫻" },
+            { name: "瀨底海灘", lat: 26.6484, lng: 127.8538, category: "海灘", desc: "極致透明海水" },
+            { name: "大石林山", lat: 26.8458, lng: 128.2556, category: "觀光", desc: "能量聖地奇岩" },
+            { name: "名護鳳梨園", lat: 26.6135, lng: 127.9697, category: "親子", desc: "自動駕駛鳳梨車" },
+            { name: "Dino Park", lat: 26.6272, lng: 127.9618, category: "親子", desc: "恐龍公園探險" }
+        ];
+
+        // --- Map Initialization ---
+        const map = L.map('map', { zoomControl: false }).setView([26.4, 127.8], 10);
+        
+        // Add Zoom Control to Top Right
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        // Google Maps Tiles (Clean Standard)
+        L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=zh-TW', {
+            attribution: '&copy; Google Maps',
+            maxZoom: 20
+        }).addTo(map);
+
+        let currentLayerGroup = L.layerGroup().addTo(map);
+        let recommendedLayerGroup = L.layerGroup();
+        
+        // Fix: Track current route control and color to enable reuse
+        let currentRoutingControl = null; 
+        let currentRouteColor = null;
+
+        // --- Functions ---
+
+        function toggleSpots(checkbox) {
+            if (checkbox.checked) {
+                recommendedLayerGroup.clearLayers();
+                
+                recommendedSpots.forEach(spot => {
+                    const latlng = [spot.lat, spot.lng];
+                    const style = CATEGORY_STYLES[spot.category] || { color: "#64748b", icon: "📍", label: "Other" };
+                    
+                    // Distinct "Pin" style for Recommendations
+                    const recIcon = L.divIcon({
+                        className: 'custom-div-icon',
+                        html: `<div class="rec-marker-wrapper">
+                                 <div class="rec-pin" style="background-color: ${style.color}">
+                                    <span class="rec-icon text-white">${style.icon}</span>
+                                 </div>
+                               </div>`,
+                        iconSize: [34, 34],
+                        iconAnchor: [17, 34],
+                        popupAnchor: [0, -36]
+                    });
+
+                    const marker = L.marker(latlng, { icon: recIcon }).addTo(recommendedLayerGroup);
+                    
+                    // Enhanced Popup
+                    const popupContent = `
+                        <div>
+                            <div class="flex items-center gap-2 mb-2 pb-2 border-b border-gray-100">
+                                <span class="text-xs font-bold px-2 py-0.5 rounded text-white" style="background-color: ${style.color}">${spot.category}</span>
+                                <span class="font-bold text-slate-700 text-sm truncate flex-1">${spot.name}</span>
+                            </div>
+                            <p class="text-slate-500 text-xs mb-3 leading-relaxed">${spot.desc}</p>
+                            <button onclick="window.open('https://www.google.com/maps/search/?api=1&query=${spot.name} 沖繩')" 
+                                class="w-full py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-md text-xs font-bold transition-colors flex items-center justify-center gap-1">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                                Google Maps 導航
+                            </button>
+                        </div>
+                    `;
+                    marker.bindPopup(popupContent);
+                });
+
+                map.addLayer(recommendedLayerGroup);
+            } else {
+                map.removeLayer(recommendedLayerGroup);
+            }
+        }
+
+        function drawRoute(waypoints, color) {
+            // FIX: Reuse existing control if the color (Day) is the same to prevent removal race condition
+            if (currentRoutingControl && currentRouteColor === color) {
+                currentRoutingControl.setWaypoints(waypoints);
+                // Handle loading indicator manually since we are just updating
+                const loader = document.getElementById('route-loading');
+                loader.classList.remove('hidden');
+                loader.classList.add('translate-y-2');
+                return;
+            }
+
+            // If we need to change the control (different day/color), remove the old one
+            if (currentRoutingControl) {
+                map.removeControl(currentRoutingControl);
+                currentRoutingControl = null;
+            }
+
+            // If we are clearing the route (empty waypoints), stop here
+            if (waypoints.length < 2) {
+                currentRouteColor = null;
+                return;
+            }
+
+            const loader = document.getElementById('route-loading');
+            loader.classList.remove('hidden');
+            loader.classList.add('translate-y-2');
+
+            currentRouteColor = color;
+            currentRoutingControl = L.Routing.control({
+                waypoints: waypoints,
+                router: L.Routing.osrmv1({
+                    serviceUrl: 'https://router.project-osrm.org/route/v1',
+                    profile: 'driving'
+                }),
+                lineOptions: {
+                    styles: [{color: color, opacity: 0.8, weight: 6}] // Thicker, solid line
+                },
+                createMarker: function() { return null; },
+                addWaypoints: false,
+                draggableWaypoints: false,
+                fitSelectedRoutes: false,
+                show: false 
+            }).addTo(map);
+
+            // These listeners persist on the instance, so we only add them on creation
+            currentRoutingControl.on('routesfound', function(e) {
+                loader.classList.add('hidden');
+                loader.classList.remove('translate-y-2');
+            });
+            
+            currentRoutingControl.on('routingerror', function() {
+                loader.classList.add('hidden');
+                console.log('Routing failed');
+            });
+        }
+
+        function focusLocation(dayIndex, locationIndex) {
+            const data = itineraryData[dayIndex];
+            const loc = data.locations[locationIndex];
+            const latlng = L.latLng(loc.lat, loc.lng);
+
+            // Sidebar highlighting
+            document.querySelectorAll('.timeline-card').forEach(d => {
+                d.classList.remove('border-blue-400', 'bg-blue-50');
+                d.classList.add('border-transparent', 'hover:border-slate-200');
+            });
+            const items = document.querySelectorAll('.timeline-card');
+            if(items[locationIndex]) {
+                items[locationIndex].classList.remove('border-transparent', 'hover:border-slate-200');
+                items[locationIndex].classList.add('border-blue-400', 'bg-blue-50');
+                items[locationIndex].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            map.flyTo(latlng, 15, { animate: true, duration: 1.0 });
+            
+            currentLayerGroup.eachLayer(layer => {
+                if (layer instanceof L.Marker && layer.getLatLng().equals(latlng)) {
+                    layer.openPopup();
+                }
+            });
+
+            const infoText = document.getElementById('route-info-text');
+            
+            if (locationIndex < data.locations.length - 1) {
+                const nextLoc = data.locations[locationIndex + 1];
+                const routeWaypoints = [
+                    L.latLng(loc.lat, loc.lng),
+                    L.latLng(nextLoc.lat, nextLoc.lng)
+                ];
+                drawRoute(routeWaypoints, data.color);
+                infoText.innerHTML = `<span class="font-bold text-slate-800">正在導航：</span> ${loc.name} <span class="text-slate-400 mx-1">➝</span> ${nextLoc.name}`;
+            } else {
+                // Last item logic:
+                // Instead of removing control immediately (which causes race condition), 
+                // we clear waypoints. This keeps the control alive but hides the route.
+                if (currentRoutingControl) {
+                    currentRoutingControl.setWaypoints([]); 
+                    // We don't set to null, allowing reuse if user clicks back to previous item
+                }
+                infoText.innerHTML = "<span class='text-green-600 font-bold'>🎉 本日行程結束</span> 準備休息";
+            }
+        }
+
+        function loadDay(dayIndex) {
+            currentLayerGroup.clearLayers();
+            
+            // Reset Tabs styles
+            const data = itineraryData[dayIndex];
+            
+            document.querySelectorAll('.day-btn').forEach(btn => {
+                btn.className = 'day-btn px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 border border-slate-200 bg-white text-slate-500 hover:bg-slate-50';
+            });
+            const activeBtn = document.querySelector(`.day-btn[data-day="${dayIndex}"]`);
+            activeBtn.className = 'day-btn px-4 py-2 rounded-lg text-sm font-bold transition-all duration-200 shadow-md text-white border-transparent transform scale-105';
+            activeBtn.style.backgroundColor = data.color;
+
+            // Reset info text
+            document.getElementById('route-info-text').innerHTML = `<span class="inline-block w-2 h-2 bg-slate-300 rounded-full mr-1"></span> 點擊卡片查看單段導航`;
+
+            const waypoints = [];
+            const latlngs = [];
+            const listContainer = document.getElementById('itinerary-list');
+            listContainer.innerHTML = ''; 
+
+            // Add a "Start of Day" visual header inside list
+            const dayHeader = document.createElement('div');
+            dayHeader.className = "px-6 py-4 sticky top-0 bg-white/95 backdrop-blur z-10 border-b border-slate-100";
+            dayHeader.innerHTML = `<h2 class="text-lg font-bold" style="color: ${data.color}">${data.day}</h2>`;
+            listContainer.appendChild(dayHeader);
+
+            const listInner = document.createElement('div');
+            listInner.className = "px-6 py-4 relative"; 
+            listContainer.appendChild(listInner);
+
+            data.locations.forEach((loc, index) => {
+                const latlng = L.latLng(loc.lat, loc.lng);
+                latlngs.push(latlng);
+                waypoints.push(latlng);
+                const stepNum = index + 1;
+
+                // A. Map Marker (Circle with Number)
+                const customIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div class="itinerary-marker" style="background-color: ${data.color}; width: 36px; height: 36px;">
+                             ${stepNum}
+                           </div>`,
+                    iconSize: [36, 36],
+                    iconAnchor: [18, 18],
+                    popupAnchor: [0, -20]
+                });
+
+                const marker = L.marker(latlng, { icon: customIcon }).addTo(currentLayerGroup);
+                
+                // Popup
+                const popupContent = `
+                    <div>
+                        <div class="px-3 py-2 text-white font-bold flex items-center gap-2" style="background-color: ${data.color}">
+                            <span class="bg-white/20 w-5 h-5 flex items-center justify-center rounded-full text-xs">${stepNum}</span>
+                            <span class="text-sm truncate">${loc.name}</span>
+                        </div>
+                        <div class="p-3 bg-white">
+                            <p class="text-slate-500 text-xs font-medium">${loc.desc}</p>
+                        </div>
+                    </div>
+                `;
+                marker.bindPopup(popupContent);
+                
+                marker.on('click', () => {
+                    focusLocation(dayIndex, index);
+                });
+
+                // B. Sidebar Card (Timeline Style)
+                const listItem = document.createElement('div');
+                listItem.className = "timeline-card relative flex gap-4 p-3 mb-1 rounded-xl border-2 border-transparent cursor-pointer transition-all hover:bg-slate-50 hover:border-slate-200";
+                
+                listItem.innerHTML = `
+                    <!-- Timeline vertical line -->
+                    <div class="timeline-line"></div>
+                    
+                    <!-- Number Badge (Matches Map Marker) -->
+                    <div class="shrink-0 w-12 flex flex-col items-center z-10">
+                        <div class="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold shadow-sm text-sm" style="background-color: ${data.color}">
+                            ${stepNum}
+                        </div>
+                    </div>
+                    
+                    <!-- Content -->
+                    <div class="flex-1 min-w-0 py-0.5">
+                        <div class="flex justify-between items-start">
+                            <h3 class="font-bold text-slate-700 truncate text-sm md:text-base">${loc.name}</h3>
+                            <span class="text-lg grayscale opacity-50">${loc.icon}</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1 font-medium">${loc.desc}</p>
+                    </div>
+                `;
+                
+                listItem.addEventListener('click', () => {
+                    focusLocation(dayIndex, index);
+                });
+
+                listInner.appendChild(listItem);
+            });
+
+            if (waypoints.length > 1) {
+                drawRoute(waypoints, data.color);
+            }
+
+            if (latlngs.length > 0) {
+                map.fitBounds(latlngs, { padding: [50, 50] });
+            }
+        }
+
+        // --- Start ---
+        loadDay(0);
+
+    </script>
+</body>
+</html>
